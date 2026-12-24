@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pelacak Kebiasaan</title>
+<meta name="claude:search" content="Pelacak kebiasaan harian (habit tracker) berbahasa Indonesia. Tambah kebiasaan, centang lima hari terakhir, lihat rentetan hari dan grafik progres. Bergaya neobrutalism warna-warni dengan garis hitam tebal.">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--page:#a48aec;--ink:#111;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#4b3a86}}
+:root[data-theme="dark"]{--page:#4b3a86}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font-family:'DM Sans',system-ui,sans-serif}
+main{max-width:26rem;margin:1rem auto;padding:1.25rem 1rem;background:#ffcb80;border:3px solid var(--ink);border-radius:2rem}
+h1,.top b{font-family:Unbounded,system-ui,sans-serif}
+h1{font-size:1.9rem;line-height:1.15;margin:0;display:flex;justify-content:space-between;align-items:center}
+h1 i{font-style:normal;font-size:1.8rem;background:#ff90e8;border:3px solid var(--ink);border-radius:50%;width:3.5rem;height:3.5rem;display:grid;place-items:center;flex:none}
+p{margin:.5rem 0 1rem}
+.chart{background:#a48aec;border:3px solid var(--ink);border-radius:1.5rem;padding:1rem}
+.cols{display:grid;grid-template-columns:repeat(5,1fr);gap:.6rem;margin-top:.6rem;text-align:center;font-size:.8rem}
+.tube{height:8rem;background:#eee9ff;border:2px solid var(--ink);border-radius:9px 9px 9px 9px/9px;border-radius:2rem;display:flex;align-items:flex-end;overflow:hidden;margin-bottom:.3rem}
+.tube i{display:block;width:100%;background:#8ccdf0;transition:height .3s}
+.cols div:last-child i{background:#ff7a66}
+form{display:flex;gap:.5rem;margin:1.25rem 0}
+input,button{font:inherit;color:var(--ink);border:3px solid var(--ink);border-radius:2rem}
+input{flex:1;min-width:0;padding:.7rem 1rem;background:#fff}
+button{cursor:pointer;background:#fff;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px dashed var(--ink);outline-offset:3px}
+.add{background:#ffff99;padding:0 1.1rem}
+.h{background:#c8f57a;border:3px solid var(--ink);border-radius:1.5rem;padding:1rem;margin-bottom:.8rem}
+.h:nth-child(3n+2){background:#ff7a66}
+.h:nth-child(3n){background:#ffb3f0}
+.top{display:flex;justify-content:space-between;gap:.5rem;align-items:start}
+.top b{font-size:1.05rem;overflow-wrap:anywhere}
+.top small{display:block;margin-top:.3rem}
+.del{font-size:.8rem;padding:.2rem .7rem}
+.week{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem;margin-top:.9rem}
+.d{border-radius:1rem;padding:.4rem 0;font-size:.75rem}
+.d[aria-pressed="true"]{background:#111;color:#fff}
+.d.today{box-shadow:0 4px 0 var(--ink)}
+.d span{display:block;font-size:1.05rem}
+dialog{width:min(25rem,94vw);max-height:88vh;background:#ffb3f0;color:var(--ink);border:3px solid var(--ink);border-radius:1.5rem;padding:1rem}
+dialog::backdrop{background:#0009}
+dialog h2{font:600 1.2rem Unbounded,system-ui,sans-serif;margin:.8rem 0;overflow-wrap:anywhere}
+dialog form{flex-direction:column;margin:.8rem 0}
+dialog label{font-weight:700;font-size:.85rem}
+dialog label input{display:block;width:100%;margin-top:.2rem}
+.row{display:flex;gap:.5rem}
+.log{background:#fff;border:3px solid var(--ink);border-radius:1rem;padding:.6rem .8rem;margin-bottom:.5rem;overflow-wrap:anywhere}
+.open{display:block;text-align:left;border:0;background:none;padding:0}
+</style>
+</head>
+<body>
+<main>
+<h1><span>Kebiasaan<br>kamu</span><i aria-hidden="true">😎</i></h1>
+<p id="sum"></p>
+<div class="chart"><b>Progres 5 hari</b><div class="cols" id="cols"></div></div>
+<form id="f"><input id="n" placeholder="Contoh: Minum 8 gelas air" aria-label="Nama kebiasaan" maxlength="60" required><button class="add">Tambah</button></form>
+<div id="list"></div>
+<p id="note">Data disimpan di browser ini saja.</p>
+</main>
+<dialog id="dlg"></dialog>
+<script>
+const $=id=>document.getElementById(id);
+let data=[];
+try{data=JSON.parse(localStorage.getItem('habits'))||[]}catch(e){}
+const key=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+const ago=i=>{const d=new Date();d.setDate(d.getDate()-i);return d};
+function streak(h){let i=h.done[key(ago(0))]?0:1,n=0;while(h.done[key(ago(i++))])n++;return n}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function save(){try{localStorage.setItem('habits',JSON.stringify(data))}catch(e){$('note').textContent='Browser ini tidak bisa menyimpan data; perubahan hilang saat halaman ditutup.'}render()}
+function render(){
+  const list=$('list');list.textContent='';
+  const done=data.filter(h=>h.done[key(ago(0))]).length;
+  $('sum').textContent=data.length?`${done} dari ${data.length} selesai hari ini`:'Belum ada kebiasaan. Tulis satu yang kecil dulu di bawah.';
+  const cols=$('cols');cols.textContent='';
+  for(let i=4;i>=0;i--){
+    const d=ago(i),pct=data.length?data.filter(h=>h.done[key(d)]).length/data.length*100:0;
+    const c=el('div'),t=el('div','tube'),f=el('i');f.style.height=pct+'%';t.append(f);
+    c.append(t,el('span','',d.toLocaleDateString('id-ID',{weekday:'short'})+' '+Math.round(pct)+'%'));cols.append(c);
+  }
+  data.forEach((h,x)=>{
+    const card=el('section','h'),top=el('div','top'),name=el('div'),del=el('button','del','Hapus');
+    const op=el('button','open');op.append(el('b','',h.name+' ›'),el('small','',`Rentetan: ${streak(h)} hari, ketuk untuk catatan`));op.onclick=()=>{detail(h);$('dlg').showModal()};name.append(op);
+    del.onclick=()=>{
+      if(del.dataset.sure){data.splice(x,1);save()}
+      else{del.dataset.sure=1;del.textContent='Ketuk lagi untuk hapus';setTimeout(()=>{delete del.dataset.sure;del.textContent='Hapus'},3000)}
+    };
+    top.append(name,del);
+    const week=el('div','week');
+    for(let i=4;i>=0;i--){
+      const d=ago(i),k=key(d),b=el('button','d'+(i?'':' today'),d.toLocaleDateString('id-ID',{weekday:'short'}));
+      b.append(el('span','',d.getDate()));
+      b.setAttribute('aria-pressed',!!h.done[k]);
+      b.onclick=()=>{h.done[k]?delete h.done[k]:h.done[k]=1;save()};
+      week.append(b);
+    }
+    card.append(top,week);list.append(card);
+  });
+}
+$('f').onsubmit=e=>{e.preventDefault();const v=$('n').value.trim();if(v){data.push({name:v,done:{}});$('n').value='';save()}};
+function preset(n){
+  if(/lari|run|jog/i.test(n))return ['Jarak (km)','Durasi (menit)','Pace (menit/km)'];
+  if(/minum|air/i.test(n))return ['Jumlah (gelas)'];
+  if(/baca/i.test(n))return ['Judul buku','Halaman'];
+  return ['Catatan'];
+}
+function detail(h){
+  h.fields=h.fields||preset(h.name);h.logs=h.logs||[];
+  const box=$('dlg');box.textContent='';
+  const close=el('button','del','Tutup');close.onclick=()=>box.close();
+  const form=el('form'),inputs={};
+  const field=(label,type)=>{const l=el('label','',label),i=el('input');i.type=type;l.append(i);form.append(l);return i};
+  const date=field('Tanggal','date'),t=new Date();
+  date.value=new Date(t-t.getTimezoneOffset()*60000).toISOString().slice(0,10);date.required=true;
+  h.fields.forEach(f=>{
+    inputs[f]=field(f,'text');
+    if(/pace/i.test(f))inputs[f].placeholder='Kosongkan untuk dihitung otomatis';
+    const x=el('button','del','Hapus kolom '+f);x.type='button';
+    x.onclick=()=>{h.fields=h.fields.filter(a=>a!==f);save();detail(h)};form.append(x);
+  });
+  form.append(el('button','add','Simpan catatan'));
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const v={};h.fields.forEach(f=>{const s=inputs[f].value.trim();if(s)v[f]=s});
+    const num=r=>{const f=h.fields.find(a=>r.test(a));return f?parseFloat((v[f]||'').replace(',','.')):NaN};
+    const pf=h.fields.find(a=>/pace/i.test(a)),km=num(/km\)$/i.source?/^jarak/i:/km/),min=num(/^durasi/i);
+    if(pf&&!v[pf]&&km>0&&min>0){const s=Math.round(min*60/km);v[pf]=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+    const day=date.value.split('-').map(Number).join('-');
+    h.logs.push({date:date.value,v});h.done[day]=1;save();detail(h);
+  };
+  const nf=el('form'),row=el('div','row'),name=el('input');
+  name.placeholder='Kolom baru, mis. Kalori';name.maxLength=30;name.required=true;name.setAttribute('aria-label','Nama kolom baru');
+  row.append(name,el('button','add','+ Kolom'));nf.append(row);
+  nf.onsubmit=e=>{e.preventDefault();const s=name.value.trim();if(s&&!h.fields.includes(s)){h.fields.push(s);save();detail(h)}};
+  box.append(close,el('h2','',h.name),form,nf,el('h2','','Riwayat'));
+  if(!h.logs.length)box.append(el('p','','Belum ada catatan. Isi yang pertama di atas.'));
+  [...h.logs].sort((a,b)=>b.date.localeCompare(a.date)).forEach(log=>{
+    const c=el('div','log');c.append(el('b','',log.date));
+    Object.entries(log.v).forEach(([k,val])=>c.append(el('div','',k+': '+val)));
+    const x=el('button','del','Hapus catatan');x.onclick=()=>{h.logs.splice(h.logs.indexOf(log),1);save();detail(h)};
+    c.append(x);box.append(c);
+  });
+}
+render();
+</script>
+</body>
+</html>
